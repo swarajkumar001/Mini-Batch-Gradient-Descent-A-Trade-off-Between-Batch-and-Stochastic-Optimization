@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini-Batch Gradient Descent — Swaraj Kumar</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg: #F5F3EE;
+            --surface: #FFFEF9;
+            --border: #E2DDD5;
+            --text: #1A1714;
+            --muted: #7A7268;
+            --indigo: #3730A3;
+            --indigo-light: #EEF2FF;
+            --sky: #0369A1;
+            --sky-light: #E0F2FE;
+            --amber: #B45309;
+            --amber-light: #FEF3C7;
+            --green: #166534;
+            --green-light: #DCFCE7;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'DM Sans', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            font-size: 16px;
+            line-height: 1.7;
+        }
+
+        h1, h2, h3, h4 { font-family: 'Playfair Display', serif; }
+        code, .mono { font-family: 'DM Mono', monospace; }
+
+        /* Paper texture bg */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23F5F3EE'/%3E%3Ccircle cx='1' cy='1' r='0.4' fill='%23DDD8D0' opacity='0.4'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .content-wrap { position: relative; z-index: 1; }
+
+        /* Section numbers */
+        .section-num {
+            font-family: 'DM Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 0.12em;
+            color: var(--indigo);
+            text-transform: uppercase;
+            font-weight: 500;
+        }
+
+        /* Divider rule */
+        .section-rule {
+            border: none;
+            border-top: 1.5px solid var(--border);
+            margin: 0 0 2rem 0;
+        }
+
+        /* Card */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+        }
+
+        /* Tab system */
+        .tab-btn { 
+            font-family: 'DM Sans', sans-serif;
+            padding: 10px 22px; 
+            font-size: 13.5px; 
+            font-weight: 500; 
+            border-bottom: 2.5px solid transparent;
+            color: var(--muted);
+            transition: all 0.15s ease;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .tab-btn:hover { color: var(--text); }
+        .tab-btn.active-bgd { border-color: var(--sky); color: var(--sky); }
+        .tab-btn.active-sgd { border-color: var(--amber); color: var(--amber); }
+        .tab-btn.active-mbgd { border-color: var(--indigo); color: var(--indigo); }
+
+        /* Math display */
+        .math-block {
+            background: #1E1B18;
+            border-radius: 10px;
+            padding: 20px 24px;
+            overflow-x: auto;
+            font-family: 'DM Mono', monospace;
+            font-size: 13.5px;
+            line-height: 2;
+            color: #E8E4DD;
+        }
+        .math-block .comment { color: #7A7268; }
+        .math-block .kw { color: #F472B6; }
+        .math-block .sym { color: #67E8F9; }
+
+        /* Formula card */
+        .formula-box {
+            background: var(--indigo-light);
+            border: 1.5px solid #C7D2FE;
+            border-radius: 10px;
+            padding: 18px 24px;
+            text-align: center;
+            font-family: 'Playfair Display', serif;
+            font-size: 1.1rem;
+        }
+
+        /* Comparison table */
+        table { width: 100%; border-collapse: collapse; }
+        th {
+            background: #1E1B18;
+            color: #E8E4DD;
+            padding: 12px 16px;
+            font-family: 'DM Mono', monospace;
+            font-size: 12px;
+            letter-spacing: 0.08em;
+            text-align: left;
+        }
+        td { 
+            padding: 11px 16px; 
+            border-bottom: 1px solid var(--border); 
+            font-size: 14px;
+            vertical-align: top;
+        }
+        tr:last-child td { border-bottom: none; }
+        tr:nth-child(even) td { background: rgba(0,0,0,0.02); }
+        .tick { color: #166534; font-weight: 700; }
+        .cross { color: #991B1B; font-weight: 700; }
+        .mid { color: #92400E; font-weight: 700; }
+
+        /* Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 3px;
+            background: linear-gradient(to right, var(--indigo) 0%, var(--indigo) 50%, var(--border) 50%, var(--border) 100%);
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 22px; height: 22px;
+            border-radius: 50%;
+            background: var(--surface);
+            border: 3px solid var(--indigo);
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        /* Chart container */
+        .chart-wrap {
+            position: relative;
+            width: 100%;
+            height: 340px;
+        }
+        @media(max-width:640px) { .chart-wrap { height: 260px; } }
+
+        /* Step pills */
+        .step-pill {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            padding: 14px 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .step-pill:last-child { border-bottom: none; }
+        .step-num {
+            width: 28px; height: 28px;
+            min-width: 28px;
+            border-radius: 50%;
+            background: var(--indigo);
+            color: white;
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'DM Mono', monospace;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        /* Connection cards */
+        .conn-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+        .conn-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 4px; height: 100%;
+        }
+        .conn-card.mle::before { background: var(--indigo); }
+        .conn-card.reg::before { background: var(--green); }
+        .conn-card.em::before { background: var(--amber); }
+        .conn-card.km::before { background: var(--sky); }
+
+        /* Toggle buttons */
+        .tog-btn {
+            padding: 7px 18px;
+            border-radius: 99px;
+            font-size: 13px;
+            font-weight: 500;
+            border: 1.5px solid;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tog-btn.on-bgd { background: var(--sky); border-color: var(--sky); color: white; }
+        .tog-btn.off-bgd { background: var(--sky-light); border-color: #7DD3FC; color: var(--sky); }
+        .tog-btn.on-sgd { background: var(--amber); border-color: var(--amber); color: white; }
+        .tog-btn.off-sgd { background: var(--amber-light); border-color: #FCD34D; color: var(--amber); }
+        .tog-btn.on-mbgd { background: var(--indigo); border-color: var(--indigo); color: white; }
+        .tog-btn.off-mbgd { background: var(--indigo-light); border-color: #A5B4FC; color: var(--indigo); }
+
+        /* Reference list */
+        .ref-item {
+            display: flex; gap: 12px;
+            padding: 10px 0;
+            border-bottom: 1px dashed var(--border);
+            font-size: 13.5px;
+        }
+        .ref-item:last-child { border-bottom: none; }
+        .ref-num {
+            font-family: 'DM Mono', monospace;
+            font-size: 11px;
+            color: var(--indigo);
+            padding-top: 3px;
+            min-width: 24px;
+        }
+
+        /* Badge */
+        .badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 99px;
+            font-family: 'DM Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 0.05em;
+        }
+
+        /* Header watermark */
+        .watermark {
+            font-family: 'Playfair Display', serif;
+            font-size: 120px;
+            font-style: italic;
+            color: rgba(55,48,163,0.04);
+            position: absolute;
+            top: -20px; right: -10px;
+            pointer-events: none;
+            line-height: 1;
+            user-select: none;
+        }
+
+        /* Insight text */
+        .insight-bar {
+            background: var(--indigo-light);
+            border-left: 3px solid var(--indigo);
+            border-radius: 0 8px 8px 0;
+            padding: 10px 16px;
+            font-size: 14px;
+            font-style: italic;
+            color: var(--indigo);
+        }
+
+        /* Metric cards */
+        .metric-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+            text-align: center;
+        }
+        .metric-label {
+            font-family: 'DM Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+        .metric-value {
+            font-family: 'Playfair Display', serif;
+            font-size: 1.4rem;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body class="antialiased">
+<div class="content-wrap max-w-4xl mx-auto px-4 sm:px-6 py-12">
+
+    <!-- ─── HEADER ─── -->
+    <header class="mb-14 relative">
+        <div class="watermark select-none">∇</div>
+        <div class="flex flex-wrap gap-2 mb-5">
+            <span class="badge bg-indigo-100 text-indigo-700 border border-indigo-200">SMAI · Spring 2026</span>
+            <span class="badge bg-stone-100 text-stone-600 border border-stone-200">Assignment 1 · Q4</span>
+            <span class="badge bg-stone-100 text-stone-600 border border-stone-200">2025202016</span>
+        </div>
+        <h1 class="text-4xl sm:text-5xl font-bold text-stone-900 mb-3 leading-tight" style="max-width:720px">
+            Mini-Batch Gradient Descent
+        </h1>
+        <p class="text-lg text-stone-500 italic mb-4">A Trade-off Between Batch and Stochastic Optimization</p>
+        <p class="text-base font-semibold text-stone-700">Swaraj Kumar &nbsp;·&nbsp; <span class="font-normal text-stone-500">IIIT Hyderabad</span></p>
+        <hr class="section-rule mt-8">
+    </header>
+
+    <!-- ─── §1 INTUITION ─── -->
+    <section class="mb-14">
+        <p class="section-num mb-2">§ 1 &nbsp;·&nbsp; The Intuition: A Spectrum of Data</p>
+        <h2 class="text-2xl font-bold mb-5 text-stone-900">Finding the Sweet Spot</h2>
+
+        <p class="text-stone-600 mb-5 text-base leading-relaxed">
+            Mini-batch gradient descent (MBGD) is the industry-standard compromise between Batch and Stochastic Gradient Descent (SGD). In <strong>Batch GD</strong>, you must process the entire dataset to take one step — stable but painfully slow for large data. In <strong>SGD</strong>, you update parameters after every single example — fast, but with a noisy, erratic path. MBGD bridges this gap by updating weights based on <em>small groups of data</em>, typically between 32 and 256 samples.
+        </p>
+        <p class="text-stone-600 mb-8 text-base leading-relaxed">
+            The batch size acts as a lever for gradient variance and training speed. Smaller batches have higher variance — the updates are "noisy" — which can actually help the model jump out of shallow local minima. Larger batches provide a smoother, more accurate gradient estimate but require more memory. Crucially, MBGD is designed for modern hardware: using vectorization, a GPU can process a batch of 64 almost as fast as a single sample.
+        </p>
+
+        <!-- Tabs -->
+        <div class="card overflow-hidden mb-6">
+            <div class="flex border-b overflow-x-auto" style="border-color: var(--border);">
+                <button class="tab-btn active-bgd" data-tab="bgd">Batch GD</button>
+                <button class="tab-btn" data-tab="sgd">Stochastic GD</button>
+                <button class="tab-btn" data-tab="mbgd">Mini-Batch GD</button>
+            </div>
+            <div class="p-6 sm:p-8">
+                <div id="tab-bgd" class="tab-pane">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-3.5 h-3.5 rounded-full" style="background:var(--sky)"></div>
+                        <h3 class="text-lg font-bold">Batch Gradient Descent</h3>
+                    </div>
+                    <p class="text-stone-600 mb-4 text-sm">Calculates the error for <strong>every single example</strong> in the training dataset, averages them, and then takes one step.</p>
+                    <ul class="space-y-2 text-sm text-stone-600">
+                        <li><span class="tick">✓&nbsp;</span><strong>Stable &amp; Smooth:</strong> Gradient accurately represents the true loss surface.</li>
+                        <li><span class="tick">✓&nbsp;</span><strong>Guaranteed convergence</strong> to global min on convex problems.</li>
+                        <li><span class="cross">✗&nbsp;</span><strong>Painfully slow</strong> for large data — must process all N samples per step. High memory cost.</li>
+                    </ul>
+                </div>
+                <div id="tab-sgd" class="tab-pane hidden">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-3.5 h-3.5 rounded-full" style="background:var(--amber)"></div>
+                        <h3 class="text-lg font-bold">Stochastic Gradient Descent</h3>
+                    </div>
+                    <p class="text-stone-600 mb-4 text-sm">Calculates the error for <strong>one single example</strong> chosen randomly, and immediately takes a step.</p>
+                    <ul class="space-y-2 text-sm text-stone-600">
+                        <li><span class="tick">✓&nbsp;</span><strong>Lightning fast steps:</strong> Starts learning immediately.</li>
+                        <li><span class="tick">✓&nbsp;</span><strong>Escapes local minima</strong> due to high variance / noise.</li>
+                        <li><span class="cross">✗&nbsp;</span><strong>Highly erratic:</strong> Noisy path, never truly settles. No hardware vectorization benefit.</li>
+                    </ul>
+                </div>
+                <div id="tab-mbgd" class="tab-pane hidden">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-3.5 h-3.5 rounded-full" style="background:var(--indigo)"></div>
+                        <h3 class="text-lg font-bold">Mini-Batch Gradient Descent — The Compromise</h3>
+                    </div>
+                    <p class="text-stone-600 mb-4 text-sm">Splits data into small batches (e.g. 32, 64, 128). Computes average error for the batch, then updates weights.</p>
+                    <ul class="space-y-2 text-sm text-stone-600">
+                        <li><span class="tick">✓&nbsp;</span><strong>Hardware efficient:</strong> Vectorization makes batch-of-64 ≈ as fast as batch-of-1.</li>
+                        <li><span class="tick">✓&nbsp;</span><strong>Balanced variance:</strong> Smoother than SGD, still noisy enough to escape local minima.</li>
+                        <li><span class="mid">≈&nbsp;</span><strong>The industry standard:</strong> Optimal trade-off for linear regression and deep learning.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ─── §2 ALGORITHMIC WALKTHROUGH ─── -->
+    <section class="mb-14">
+        <hr class="section-rule">
+        <p class="section-num mb-2">§ 2 &nbsp;·&nbsp; Algorithmic Walkthrough</p>
+        <h2 class="text-2xl font-bold mb-6 text-stone-900">How MBGD Operates</h2>
+
+        <!-- 2.1 Steps -->
+        <div class="card p-6 sm:p-8 mb-8">
+            <h3 class="text-base font-bold mb-5 text-stone-700 uppercase tracking-wide mono" style="font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.1em">2.1 — Repeatable Steps Per Epoch</h3>
+            <div>
+                <div class="step-pill">
+                    <div class="step-num">1</div>
+                    <div><strong>Shuffle</strong> — Randomize the dataset so each batch is a fair representation, preventing order bias.</div>
+                </div>
+                <div class="step-pill">
+                    <div class="step-num">2</div>
+                    <div><strong>Partition</strong> — Split the shuffled data into mini-batches of size <code class="text-xs bg-stone-100 px-1 rounded">b</code> (e.g. 32 samples each).</div>
+                </div>
+                <div class="step-pill">
+                    <div class="step-num">3</div>
+                    <div><strong>Forward Pass</strong> — Calculate predictions <code class="text-xs bg-stone-100 px-1 rounded">ŷ</code> for the current batch using current weights <code class="text-xs bg-stone-100 px-1 rounded">w, b</code>.</div>
+                </div>
+                <div class="step-pill">
+                    <div class="step-num">4</div>
+                    <div><strong>Compute Gradient</strong> — Find the average gradient of the loss over just that mini-batch.</div>
+                </div>
+                <div class="step-pill">
+                    <div class="step-num">5</div>
+                    <div><strong>Update Weights</strong> — Adjust <code class="text-xs bg-stone-100 px-1 rounded">w</code> and <code class="text-xs bg-stone-100 px-1 rounded">b</code> using the batch-average gradient and learning rate α.</div>
+                </div>
+                <div class="step-pill">
+                    <div class="step-num">6</div>
+                    <div><strong>Repeat</strong> — Advance to the next batch until the entire dataset is consumed (one epoch complete).</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2.2 Math -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+                <h3 class="text-sm font-bold mb-3 mono uppercase tracking-widest" style="font-size:11px;letter-spacing:.1em;color:var(--muted)">2.2 — Pseudocode</h3>
+                <div class="math-block">
+<span class="comment"># Initialize weights arbitrarily</span>
+W = initialize_weights()
+
+<span class="comment"># Iterate over epochs</span>
+<span class="kw">for</span> epoch <span class="kw">in</span> range(num_epochs):
+    shuffle(X, Y)
+
+    <span class="comment"># Iterate over mini-batches</span>
+    <span class="kw">for</span> i <span class="kw">in</span> range(0, N, b):
+        X_b = X[i : i+b]
+        Y_b = Y[i : i+b]
+
+        <span class="comment"># Compute gradient for batch</span>
+        grad = <span class="sym">∇</span>J(W; X_b, Y_b)
+
+        <span class="comment"># Update weights</span>
+        W = W - <span class="sym">α</span> * grad
+                </div>
+            </div>
+            <div class="flex flex-col gap-4">
+                <div>
+                    <h3 class="text-sm font-bold mb-3 mono uppercase tracking-widest" style="font-size:11px;letter-spacing:.1em;color:var(--muted)">2.2 — The Mathematical Core</h3>
+                    <p class="text-sm text-stone-600 mb-4">For a mini-batch of size <em>b</em>, the gradient update is the <strong>average of individual sample gradients</strong>:</p>
+                    <div class="formula-box">
+                        W ← W − α · <sup>1</sup>⁄<sub>b</sub> &nbsp;∑<sub>i=1</sub><sup>b</sup> ∇L(W; x<sup>(i)</sup>, y<sup>(i)</sup>)
+                    </div>
+                </div>
+                <div class="bg-stone-50 border border-stone-200 rounded-lg p-4 text-sm text-stone-600">
+                    <p class="font-semibold text-stone-800 mb-1">Unified perspective:</p>
+                    <ul class="space-y-1 text-xs">
+                        <li>If <code>b = N</code> → reduces to <strong>Batch GD</strong></li>
+                        <li>If <code>b = 1</code> → reduces to <strong>Stochastic GD</strong></li>
+                        <li>If <code>1 &lt; b &lt; N</code> → <strong>Mini-Batch GD</strong></li>
+                    </ul>
+                    <p class="mt-3 text-xs text-stone-500">Where α is the learning rate, L is the loss function, and (x,y) are batch features &amp; labels.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ─── §3 VISUAL ELEMENTS ─── -->
+    <section class="mb-14">
+        <hr class="section-rule">
+        <p class="section-num mb-2">§ 3 &nbsp;·&nbsp; Visual Elements</p>
+        <h2 class="text-2xl font-bold mb-6 text-stone-900">Comparisons &amp; Simulations</h2>
+
+        <!-- 3.1 Comparison Table -->
+        <h3 class="text-base font-bold mb-3 text-stone-700">3.1 — Comparison Table</h3>
+        <div class="card overflow-hidden mb-10" style="overflow-x:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Property</th>
+                        <th style="color:#7DD3FC">Batch GD</th>
+                        <th style="color:#FCD34D">Stochastic GD</th>
+                        <th style="color:#A5B4FC">Mini-Batch GD</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Data per Update</strong></td>
+                        <td>All N samples</td>
+                        <td>1 sample</td>
+                        <td>b samples (e.g. 32–256)</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Gradient Variance</strong></td>
+                        <td class="tick">Very Low</td>
+                        <td class="cross">Very High</td>
+                        <td class="mid">Moderate</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Memory Cost</strong></td>
+                        <td class="cross">High</td>
+                        <td class="tick">Very Low</td>
+                        <td class="mid">Low–Moderate</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Vectorization Benefit</strong></td>
+                        <td class="mid">Yes (but slow per epoch)</td>
+                        <td class="cross">No</td>
+                        <td class="tick">Yes — optimal</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Convergence Path</strong></td>
+                        <td>Smooth, direct</td>
+                        <td>Noisy, erratic</td>
+                        <td>Relatively smooth</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Escape Local Minima</strong></td>
+                        <td class="cross">Poor</td>
+                        <td class="tick">Good (noise helps)</td>
+                        <td class="mid">Good (some noise)</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Industry Usage</strong></td>
+                        <td class="cross">Rarely (small data)</td>
+                        <td class="cross">Rarely (online learning)</td>
+                        <td class="tick">Standard practice</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 3.2 Loss Curve Simulation -->
+        <h3 class="text-base font-bold mb-2 text-stone-700">3.2 — Convergence Behavior Simulation</h3>
+        <p class="text-sm text-stone-500 mb-5">Simulated loss over parameter updates. Notice how BGD is perfectly smooth, SGD is frantic and noisy, while MBGD charts a rapid, relatively stable middle path.</p>
+        <div class="card p-5 sm:p-6 mb-10">
+            <div class="flex flex-wrap gap-3 mb-6">
+                <button id="tog-bgd" class="tog-btn on-bgd">Batch GD</button>
+                <button id="tog-sgd" class="tog-btn on-sgd">Stochastic GD</button>
+                <button id="tog-mbgd" class="tog-btn on-mbgd">Mini-Batch GD</button>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="lossChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 3.3 Interactive Trade-Off Analysis -->
+        <h3 class="text-base font-bold mb-2 text-stone-700">3.3 — Interactive Trade-Off Analysis</h3>
+        <p class="text-sm text-stone-500 mb-5">Choosing the batch size <em>b</em> is a key challenge — it balances <strong>gradient variance</strong> (noise in updates) and <strong>computational speed</strong> (epoch efficiency). Use the slider to explore.</p>
+        <div class="card p-6 sm:p-8">
+            <div class="mb-7">
+                <div class="flex justify-between items-center mb-3">
+                    <label class="font-semibold text-stone-700 text-sm">Batch Size: <span id="batchDisplay" class="text-indigo-700 font-bold text-xl" style="font-family:'Playfair Display',serif">32</span></label>
+                    <span class="text-xs text-stone-400 mono uppercase tracking-widest">Logarithmic Scale</span>
+                </div>
+                <input type="range" id="batchSlider" min="0" max="100" value="42" class="w-full">
+                <div class="flex justify-between text-xs text-stone-400 mt-2 mono">
+                    <span>b=1 (SGD)</span>
+                    <span>← Sweet Zone →</span>
+                    <span>b=N (Batch GD)</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-4 mb-7">
+                <div class="metric-card">
+                    <div class="metric-label">Gradient Variance</div>
+                    <div id="metVar" class="metric-value" style="color:var(--amber)">Moderate</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Time per Step</div>
+                    <div id="metTime" class="metric-value" style="color:var(--sky)">Fast</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Convergence</div>
+                    <div id="metConv" class="metric-value" style="color:var(--indigo)">Good</div>
+                </div>
+            </div>
+
+            <div class="chart-wrap mb-5">
+                <canvas id="tradeoffChart"></canvas>
+            </div>
+            <div id="insightBar" class="insight-bar">
+                Batch sizes between 32 and 256 usually offer the best balance of hardware utilization and regularization noise.
+            </div>
+        </div>
+    </section>
+
+    <!-- ─── §4 CONNECTIONS ─── -->
+    <section class="mb-14">
+        <hr class="section-rule">
+        <p class="section-num mb-2">§ 4 &nbsp;·&nbsp; Connections</p>
+        <h2 class="text-2xl font-bold mb-6 text-stone-900">Links to Broader Concepts</h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div class="conn-card mle">
+                <span class="badge bg-indigo-100 text-indigo-700 mb-3" style="display:inline-block">4.1 — MLE</span>
+                <h4 class="font-bold text-stone-800 mb-2">Maximum Likelihood Estimation</h4>
+                <p class="text-sm text-stone-600 leading-relaxed">
+                    Minimizing MSE in linear regression via Gradient Descent is mathematically identical to finding the MLE estimate of weights under Gaussian noise assumptions. MBGD approximates this MLE step using sub-sampled batches.
+                </p>
+                <p class="text-xs text-stone-400 mt-3 mono">Ref: L10 — MLE and GMMs, Page 8</p>
+            </div>
+
+            <div class="conn-card reg">
+                <span class="badge mb-3" style="display:inline-block;background:var(--green-light);color:var(--green)">4.2 — Regularization</span>
+                <h4 class="font-bold text-stone-800 mb-2">Generalization vs. Overfitting</h4>
+                <p class="text-sm text-stone-600 leading-relaxed">
+                    MBGD's inherent noise acts as <em>implicit regularization</em> — preventing the model from memorizing training data (overfitting). It pushes the optimizer toward wider, more generalizable minima, similar to the effect of Dropout or L2 regularization.
+                </p>
+                <p class="text-xs text-stone-400 mt-3 mono">Ref: L13 — Principles of Learning, Page 10</p>
+            </div>
+
+            <div class="conn-card em">
+                <span class="badge mb-3" style="display:inline-block;background:var(--amber-light);color:var(--amber)">4.3 — EM Algorithm</span>
+                <h4 class="font-bold text-stone-800 mb-2">Expectation-Maximization</h4>
+                <p class="text-sm text-stone-600 leading-relaxed">
+                    Both are iterative optimization processes. While MBGD minimizes a loss function over labeled data, EM (used in GMMs) iteratively estimates hidden variables to reach a local optimum — analogous to MBGD's stepwise parameter refinement.
+                </p>
+                <p class="text-xs text-stone-400 mt-3 mono">Ref: L10 — MLE and GMMs, Page 15</p>
+            </div>
+
+            <div class="conn-card km">
+                <span class="badge mb-3" style="display:inline-block;background:var(--sky-light);color:var(--sky)">4.4 — Clustering</span>
+                <h4 class="font-bold text-stone-800 mb-2">Incremental K-Means</h4>
+                <p class="text-sm text-stone-600 leading-relaxed">
+                    Standard K-Means processes the whole dataset at once (like Batch GD), but streaming / incremental variants update cluster means sample-by-sample — closely mirroring MBGD's philosophy of frequent, partial-data updates.
+                </p>
+                <p class="text-xs text-stone-400 mt-3 mono">Ref: L11 — Three Algorithms, Pages 6 &amp; 22</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ─── §5 REFERENCES ─── -->
+    <section class="mb-12">
+        <hr class="section-rule">
+        <p class="section-num mb-2">§ 5 &nbsp;·&nbsp; References</p>
+        <h2 class="text-2xl font-bold mb-6 text-stone-900">Sources</h2>
+        <div class="card p-6">
+            <div class="ref-item">
+                <span class="ref-num">[1]</span>
+                <span>Jawahar, C. V. (2026). <em>L13: Principles of Learning</em>. SMAI — Spring 2026, IIIT Hyderabad.</span>
+            </div>
+            <div class="ref-item">
+                <span class="ref-num">[2]</span>
+                <span>Jawahar, C. V. (2026). <em>L10: MLE and GMMs</em>. SMAI — Spring 2026, IIIT Hyderabad.</span>
+            </div>
+            <div class="ref-item">
+                <span class="ref-num">[3]</span>
+                <span>Gradient Descent in Machine Learning: A Deep Dive. <em>DataCamp</em>. <a href="https://www.datacamp.com/tutorial/tutorial-gradient-descent" class="text-indigo-600 hover:underline" target="_blank">datacamp.com/tutorial/tutorial-gradient-descent</a></span>
+            </div>
+            <div class="ref-item">
+                <span class="ref-num">[4]</span>
+                <span>Differences Between Gradient, Stochastic and Mini Batch Gradient Descent. <em>Baeldung CS</em>. <a href="https://www.baeldung.com/cs/gradient-stochastic-and-mini-batch" class="text-indigo-600 hover:underline" target="_blank">baeldung.com/cs/gradient-stochastic-and-mini-batch</a></span>
+            </div>
+            <div class="ref-item">
+                <span class="ref-num">[5]</span>
+                <span>Goodfellow, I., Bengio, Y., &amp; Courville, A. (2016). <em>Deep Learning — Chapter 8: Optimization for Training Deep Models</em>. MIT Press. <a href="https://www.deeplearningbook.org/contents/optimization.html" class="text-indigo-600 hover:underline" target="_blank">deeplearningbook.org</a></span>
+            </div>
+        </div>
+    </section>
+
+    <footer class="text-xs text-stone-400 pt-6 border-t flex justify-between items-center" style="border-color:var(--border)">
+        <span>Swaraj Kumar · 2025202016 · IIIT Hyderabad</span>
+        <span class="mono">SMAI Assignment 1 · Q4 · 2026</span>
+    </footer>
+
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+    // ── TABS ──
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabPanes = document.querySelectorAll('.tab-pane');
+    const tabActiveClasses = { bgd: 'active-bgd', sgd: 'active-sgd', mbgd: 'active-mbgd' };
+
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const t = btn.dataset.tab;
+            tabBtns.forEach(b => {
+                b.classList.remove('active-bgd','active-sgd','active-mbgd');
+            });
+            tabPanes.forEach(p => p.classList.add('hidden'));
+            btn.classList.add(tabActiveClasses[t]);
+            document.getElementById('tab-' + t).classList.remove('hidden');
+        });
+    });
+
+    // ── LOSS CHART ──
+    const iters = Array.from({length:100}, (_,i)=>i);
+    const genBGD  = () => iters.map(i => 10 * Math.exp(-0.05*i) + 0.5);
+    const genSGD  = () => iters.map(i => 10 * Math.exp(-0.10*i) + 0.5 + (Math.random()*3-1.5)*(1-i/150));
+    const genMBGD = () => iters.map(i => 10 * Math.exp(-0.08*i) + 0.5 + (Math.random()*0.9-0.45)*(1-i/150));
+
+    const lossCtx = document.getElementById('lossChart').getContext('2d');
+    const lossChart = new Chart(lossCtx, {
+        type: 'line',
+        data: {
+            labels: iters,
+            datasets: [
+                { label:'Batch GD', data:genBGD(), borderColor:'#0369A1', borderWidth:2, tension:0.4, pointRadius:0 },
+                { label:'Stochastic GD', data:genSGD(), borderColor:'#B45309', borderWidth:1.2, tension:0.1, pointRadius:0 },
+                { label:'Mini-Batch GD', data:genMBGD(), borderColor:'#3730A3', borderWidth:2.5, tension:0.3, pointRadius:0 }
+            ]
+        },
+        options: {
+            responsive:true, maintainAspectRatio:false,
+            interaction:{ mode:'index', intersect:false },
+            plugins:{
+                legend:{ display:true, position:'top',
+                    labels:{ boxWidth:12, font:{ family:'DM Mono', size:11 } }
+                }
+            },
+            scales:{
+                x:{ title:{display:true,text:'Parameter Updates (Time)',font:{size:11}}, grid:{display:false} },
+                y:{ title:{display:true,text:'Loss Value',font:{size:11}}, min:0 }
+            }
+        }
+    });
+
+    // Toggle buttons
+    [
+        { id:'tog-bgd', idx:0, on:'on-bgd', off:'off-bgd' },
+        { id:'tog-sgd', idx:1, on:'on-sgd', off:'off-sgd' },
+        { id:'tog-mbgd', idx:2, on:'on-mbgd', off:'off-mbgd' }
+    ].forEach(t => {
+        const btn = document.getElementById(t.id);
+        btn.addEventListener('click', () => {
+            const meta = lossChart.getDatasetMeta(t.idx);
+            meta.hidden = !meta.hidden;
+            lossChart.update();
+            btn.className = 'tog-btn ' + (meta.hidden ? t.off : t.on);
+        });
+    });
+
+    // ── TRADE-OFF CHART ──
+    const bSizes  = [1, 4, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
+    const varData = bSizes.map(b => 100 / Math.sqrt(b));
+    const timeData= bSizes.map(b => (1000/b) + (b*0.05));
+
+    const toCtx = document.getElementById('tradeoffChart').getContext('2d');
+    const toChart = new Chart(toCtx, {
+        type:'line',
+        data:{
+            labels: bSizes.map(String),
+            datasets:[
+                { label:'Gradient Variance', data:varData, borderColor:'#B45309',
+                  backgroundColor:'rgba(180,83,9,0.08)', fill:true, yAxisID:'y', tension:0.4, pointRadius:4 },
+                { label:'Compute Cost', data:timeData, borderColor:'#0369A1',
+                  backgroundColor:'rgba(3,105,161,0.08)', fill:true, yAxisID:'y1', tension:0.4, pointRadius:4 }
+            ]
+        },
+        options:{
+            responsive:true, maintainAspectRatio:false,
+            plugins:{
+                legend:{display:true,position:'top',
+                    labels:{boxWidth:12,font:{family:'DM Mono',size:11}}},
+                tooltip:{callbacks:{
+                    title:c=>'Batch size: '+c[0].label,
+                    label:c=>c.dataset.label+': '+c.parsed.y.toFixed(1)+' units'
+                }}
+            },
+            scales:{
+                x:{ title:{display:true,text:'Batch Size',font:{size:11}} },
+                y:{ type:'linear', position:'left',
+                    title:{display:true,text:'Variance',font:{size:11}},
+                    grid:{display:false} },
+                y1:{ type:'linear', position:'right',
+                     title:{display:true,text:'Compute Cost',font:{size:11}},
+                     grid:{drawOnChartArea:false} }
+            }
+        }
+    });
+
+    // Slider → dashboard
+    const slider = document.getElementById('batchSlider');
+    const batchDisp = document.getElementById('batchDisplay');
+
+    function sliderToBatch(v) {
+        const s = (v/100)*3.612;
+        return Math.round(Math.pow(10, s));
+    }
+
+    function updateDash() {
+        const b = sliderToBatch(+slider.value);
+        batchDisp.textContent = b;
+
+        // Update slider gradient
+        slider.style.background = `linear-gradient(to right, #3730A3 0%, #3730A3 ${slider.value}%, #E2DDD5 ${slider.value}%, #E2DDD5 100%)`;
+
+        const mv = document.getElementById('metVar');
+        const mt = document.getElementById('metTime');
+        const mc = document.getElementById('metConv');
+        const ib = document.getElementById('insightBar');
+
+        if (b < 16) {
+            mv.textContent='Very High'; mv.style.color='#991B1B';
+            mt.textContent='Slow'; mt.style.color='#991B1B';
+            mc.textContent='Erratic'; mc.style.color='#B45309';
+            ib.textContent='Approaching SGD. Too much noise; hardware vectorization cannot be leveraged efficiently.';
+        } else if (b <= 256) {
+            mv.textContent='Moderate'; mv.style.color='var(--indigo)';
+            mt.textContent='Optimized'; mt.style.color='var(--indigo)';
+            mc.textContent='Excellent'; mc.style.color='var(--indigo)';
+            ib.textContent='The Sweet Spot. Vectorization makes steps fast, while noise helps escape local minima — the industry-standard MBGD zone.';
+        } else {
+            mv.textContent='Very Low'; mv.style.color='var(--sky)';
+            mt.textContent='Memory-bound'; mt.style.color='#B45309';
+            mc.textContent='Local Minima Risk'; mc.style.color='#991B1B';
+            ib.textContent='Approaching Batch GD. Loss of regularizing noise; matrix sizes exceed L1/L2 cache, slowing epochs.';
+        }
+
+        // Highlight nearest data point
+        let ci = 0, minD = Infinity;
+        bSizes.forEach((v,i) => { const d=Math.abs(v-b); if(d<minD){minD=d;ci=i;} });
+        toChart.data.datasets.forEach(ds => {
+            ds.pointRadius = ds.data.map((_,i) => i===ci ? 9 : 3.5);
+            ds.pointBackgroundColor = ds.data.map((_,i) => i===ci ? '#1A1714' : ds.borderColor);
+        });
+        toChart.update('none');
+    }
+
+    slider.addEventListener('input', updateDash);
+    updateDash();
+});
+</script>
+</body>
+</html>
